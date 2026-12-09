@@ -1,13 +1,18 @@
-# This workflow will do a clean installation of node dependencies, cache/restore them, build the source code and run tests across different versions of node
+# Builds and tests on every push and pull request to master. On a push to master
+# whose package.json version is not on npm yet, it also publishes to npm.
 # For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-nodejs
 
 name: Node.js CI
 
 on:
   push:
-    branches: ["master"]
+    branches: ['master']
   pull_request:
-    branches: ["master"]
+    branches: ['master']
+
+# Read-only token for every job. The publish job adds only id-token: write.
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -20,13 +25,95 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Install pnpm
         uses: pnpm/action-setup@v4
       - name: Use Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
-          cache: "pnpm"
+          cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       - run: pnpm test
+
+  # Releases run only for a push to master in this repository. They never run
+  # for a pull request (a fork's code must never reach a job that can publish),
+  # and only after every build above has passed.
+  release-check:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && github.repository == 'mcampa/trpc-to-openapi'
+    runs-on: ubuntu-latest
+    outputs:
+      should_publish: ${{ steps.check_version.outputs.should_publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check if version is publishable
+        id: check_version
+        run: |
+          LOCAL_VERSION=$(node -p "require('./package.json').version")
+          PACKAGE_NAME=$(node -p "require('./package.json').name")
+          NPM_VERSION=$(npm view "$PACKAGE_NAME" version 2>/dev/null || echo "0.0.0")
+
+          echo "Local version: $LOCAL_VERSION"
+          echo "npm version: $NPM_VERSION"
+
+          if [ "$LOCAL_VERSION" != "$NPM_VERSION" ] && [ "$(printf '%s\n' "$NPM_VERSION" "$LOCAL_VERSION" | sort -V | head -n 1)" = "$NPM_VERSION" ]; then
+            echo "Version $LOCAL_VERSION is greater than $NPM_VERSION. Publishing."
+            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Version $LOCAL_VERSION is not greater than $NPM_VERSION. Nothing to publish."
+            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    needs: release-check
+    if: needs.release-check.outputs.should_publish == 'true'
+    runs-on: ubuntu-latest
+    # The "npm" environment only accepts runs from master, and npm only accepts
+    # publishes from this workflow in that environment (trusted publishing).
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC): no npm token is stored in GitHub
+    concurrency:
+      group: npm-publish
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      # No dependency cache in the job that publishes.
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Check npm supports trusted publishing
+        run: |
+          NPM_CLI_VERSION=$(npm --version)
+          echo "npm $NPM_CLI_VERSION"
+          if [ "$(printf '%s\n' 11.5.1 "$NPM_CLI_VERSION" | sort -V | head -n 1)" != "11.5.1" ]; then
+            echo "::error::npm $NPM_CLI_VERSION is too old for trusted publishing (needs 11.5.1 or later)"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build package
+        run: pnpm run build
+
+      # npm authenticates with a short-lived OIDC token and adds provenance.
+      - name: Publish to npm
+        run: npm publish --access public
