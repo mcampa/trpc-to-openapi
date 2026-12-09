@@ -56,7 +56,12 @@ export const payloadTooLargeError = (cause?: unknown) =>
 
 const parseStreamBody = async (body: ReadableStream): Promise<unknown> => {
   try {
-    const parsed: unknown = await new Response(body).json();
+    const text = await new Response(body).text();
+    // An empty body is no body, as in the Node request path below, not malformed JSON.
+    if (text === '') {
+      return undefined;
+    }
+    const parsed: unknown = JSON.parse(text);
     return parsed;
   } catch (cause) {
     // The body stream itself reports size limits as TRPCErrors; keep those.
