@@ -1,0 +1,155 @@
+name: Release
+
+# Publishes trpc-to-openapi to npm through npm trusted publishing: this
+# repository, this workflow file and the `npm` environment are the package's
+# trusted publisher on npmjs.com. npm accepts this run's OIDC token instead of
+# an npm token, and adds provenance. No npm token is stored anywhere.
+#
+# To release, merge a pull request that bumps the version in package.json and
+# adds that version's `## X.Y.Z` section to CHANGELOG.md. On the push to master,
+# this workflow publishes the version if npm does not have it, tags it vX.Y.Z
+# and creates its GitHub Release from the changelog section. A prerelease
+# version (X.Y.Z-beta.N) is published under the `next` tag instead of `latest`.
+#
+# On npmjs.com:
+# - the trusted-publisher config names this file (release.yml). npm does not
+#   let you edit a config: renaming this file means deleting and re-creating it;
+# - a new config expires if it does not complete a publish within two days;
+# - configs created after 2026-09-03 default to `npm stage publish`: tick
+#   "Allow npm publish", or the publish below returns 403.
+
+on:
+  push:
+    branches: [master]
+  # Finishes a release whose tag or GitHub Release failed.
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # A quick look at npm, so a push that does not change the version stops here.
+  check:
+    if: github.repository == 'mcampa/trpc-to-openapi' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    outputs:
+      unpublished: ${{ steps.version.outputs.unpublished }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - id: version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "$(npm view "trpc-to-openapi@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then
+            echo "::notice::trpc-to-openapi@$VERSION is already on npm; nothing to publish."
+            echo "unpublished=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "trpc-to-openapi@$VERSION is not on npm yet."
+            echo "unpublished=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    needs: check
+    if: needs.check.outputs.unpublished == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    # Part of the trusted-publisher config on npm, and limited to master.
+    environment: npm
+    permissions:
+      # The tag and the GitHub Release of each version.
+      contents: write
+      # npm trusted publishing (OIDC).
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24.x
+          registry-url: 'https://registry.npmjs.org'
+          # A publish never restores a cache another run could have written.
+          package-manager-cache: false
+
+      - name: Check that npm can use trusted publishing
+        run: |
+          version=$(npm --version)
+          if [ "$(printf '%s\n' 11.5.1 "$version" | sort -V | head -n 1)" != 11.5.1 ]; then
+            echo "::error::npm $version cannot publish through trusted publishing; it needs 11.5.1 or later."
+            exit 1
+          fi
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm run format:check
+      # The build script type-checks and runs the tests first.
+      - run: pnpm run build
+      # Node.js CI does not gate this workflow, so the tarball is checked here,
+      # before the one step that cannot be undone.
+      - run: pnpm run check:package
+
+      - name: Publish the version if npm does not have it
+        id: publish
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$(npm view "trpc-to-openapi@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then
+            echo "::notice::trpc-to-openapi@$VERSION is already published."
+            exit 0
+          fi
+          if [[ "$VERSION" == *-* ]]; then
+            TAG=next
+          else
+            TAG=latest
+          fi
+          npm publish --access public --tag "$TAG"
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+      # The tag marks the commit npm has: the one this run just published, or
+      # the one the version's provenance names. So a re-run finishes a release
+      # whose tag failed, and a later commit with the same version is never
+      # tagged. A version published without provenance (3.5.0 and earlier) is
+      # not tagged here.
+      - name: Tag the version and create its GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.publish.outputs.version }}
+          PUBLISHED: ${{ steps.publish.outputs.published }}
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "v$VERSION already has its release."
+            exit 0
+          fi
+          if [ "$PUBLISHED" != true ]; then
+            url=$(npm view "trpc-to-openapi@$VERSION" dist.attestations.url)
+            commit=""
+            if [ -n "$url" ]; then
+              commit=$(curl -fsSL "$url" |
+                jq -r '.attestations[] | select(.predicateType == "https://slsa.dev/provenance/v1") | .bundle.dsseEnvelope.payload' |
+                base64 -d | jq -r '.predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit')
+            fi
+            if [ "$commit" != "$GITHUB_SHA" ]; then
+              echo "::notice::$VERSION was published from ${commit:-a commit without provenance}, not $GITHUB_SHA; not tagging it here."
+              exit 0
+            fi
+          fi
+          awk -v heading="## $VERSION" '$0 == heading { found = 1; next } found && /^## / { exit } found' \
+            CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if [ ! -s "$RUNNER_TEMP/notes.md" ]; then
+            echo "See [CHANGELOG.md](CHANGELOG.md)." > "$RUNNER_TEMP/notes.md"
+          fi
+          prerelease=()
+          if [[ "$VERSION" == *-* ]]; then
+            prerelease=(--prerelease)
+          fi
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" "${prerelease[@]}"

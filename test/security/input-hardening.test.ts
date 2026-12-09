@@ -498,7 +498,7 @@ describe('input hardening', () => {
       const cyclic: any = { nested: JSON.parse('{"__proto__":{"role":"admin"},"keep":1}') };
       cyclic.self = cyclic;
 
-      const copy = sanitizeInput(cyclic) as any;
+      const copy = sanitizeInput(cyclic);
 
       expect(copy).not.toBe(cyclic);
       expect(copy.self).toBe(copy);

@@ -21,13 +21,19 @@
   "typings": "dist/cjs/index.d.ts",
   "files": [
     "dist/cjs",
-    "dist/esm"
+    "dist/esm",
+    "CHANGELOG.md"
   ],
   "exports": {
     ".": {
-      "require": "./dist/cjs/index.js",
-      "import": "./dist/esm/index.mjs",
-      "types": "./dist/cjs/index.d.ts"
+      "import": {
+        "types": "./dist/esm/index.d.mts",
+        "default": "./dist/esm/index.mjs"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
     }
   },
   "scripts": {
@@ -36,6 +42,8 @@
     "lint": "eslint . --ext .ts",
     "lint-fix": "eslint . --ext .ts --fix",
     "format": "prettier --write ./src ./test ./examples",
+    "format:check": "prettier --check ./src ./test",
+    "check:package": "publint --strict && attw --pack .",
     "build": "pnpm test && rimraf dist && pnpm run build:cjs && pnpm run build:esm",
     "build:cjs": "tsc -p tsconfig.build.cjs.json",
     "build:esm": "tsc -p tsconfig.build.esm.json",
@@ -52,6 +60,7 @@
     "openapi3-ts": "4.6.2"
   },
   "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.5",
     "@trpc/client": "^11.1.0",
     "@types/aws-lambda": "^8.10.115",
     "@types/co-body": "^6.1.0",
@@ -74,6 +83,7 @@
     "node-mocks-http": "^1.12.2",
     "openapi-schema-validator": "^12.1.1",
     "prettier": "^3.4.1",
+    "publint": "0.3.25",
     "rimraf": "^6.0.1",
     "superjson": "^1.12.3",
     "ts-jest": "^29.1.0",

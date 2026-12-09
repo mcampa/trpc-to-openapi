@@ -3,8 +3,17 @@ const path = require('path');
 
 const baseDirectoryPath = path.join(__dirname, 'dist/esm');
 
-// Function to append .mjs to relative module imports and then rename the file to .mjs
-function modifyFileExtensions(filePath) {
+// The ESM build is emitted as `.js` and `.d.ts`. Node and TypeScript only read
+// it as ESM with the `.mjs` and `.d.mts` extensions, so rename each file and
+// point its relative imports at the renamed files. TypeScript resolves an
+// import of `./x.mjs` to the declaration file `./x.d.mts`.
+const RENAMES = [
+  { from: '.d.ts', to: '.d.mts' },
+  { from: '.js', to: '.mjs' },
+];
+
+// Function to append .mjs to relative module imports and then rename the file
+function modifyFileExtensions(filePath, rename) {
   const data = fs.readFileSync(filePath, 'utf8');
   const modifiedData = data.replace(/from\s+['"]((?:\.\/|\.\.\/)[^'"]+)['"]/g, (match, p1) => {
     // Skip modification if the import statement already ends with .mjs or is a URL
@@ -21,28 +30,23 @@ function modifyFileExtensions(filePath) {
 
   fs.writeFileSync(filePath, modifiedData, 'utf8');
 
-  // Rename the file to .mjs
-  const newFilePath = filePath.replace(/\.js$/, '.mjs');
+  const newFilePath = filePath.slice(0, -rename.from.length) + rename.to;
   fs.renameSync(filePath, newFilePath);
 }
 
-// Recursive function to process all .js files in a directory
+// Recursive function to process all .js and .d.ts files in a directory
 function processDirectory(directoryPath) {
-  fs.readdir(directoryPath, { withFileTypes: true }, (err, entries) => {
-    if (err) {
-      console.log('Unable to scan directory:', err);
-      return;
+  for (const entry of fs.readdirSync(directoryPath, { withFileTypes: true })) {
+    const fullPath = path.join(directoryPath, entry.name);
+    if (entry.isDirectory()) {
+      processDirectory(fullPath);
+      continue;
     }
-
-    entries.forEach((entry) => {
-      const fullPath = path.join(directoryPath, entry.name);
-      if (entry.isDirectory()) {
-        processDirectory(fullPath);
-      } else if (entry.isFile() && entry.name.endsWith('.js')) {
-        modifyFileExtensions(fullPath);
-      }
-    });
-  });
+    const rename = entry.isFile() && RENAMES.find(({ from }) => entry.name.endsWith(from));
+    if (rename) {
+      modifyFileExtensions(fullPath, rename);
+    }
+  }
 }
 
 // Start the processing with the base directory
