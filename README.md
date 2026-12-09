@@ -81,11 +81,11 @@ export const openApiDocument = generateOpenApiDocument(appRouter, {
 });
 ```
 
-**5. Add an `trpc-to-openapi` handler to your app.**
+**5. Add a `trpc-to-openapi` handler to your app.**
 
 We currently support adapters for [`Express`](http://expressjs.com/), [`Next.js`](https://nextjs.org/), [`Fastify`](https://www.fastify.io/), [`Nuxt`](https://nuxtjs.org/) & [`Node:HTTP`](https://nodejs.org/api/http.html).
 
-[`Fetch`](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API), [`Cloudflare Workers`](https://workers.cloudflare.com/) & more soon™, PRs are welcomed 🙌.
+[`Fetch`](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API), [`Cloudflare Workers`](https://workers.cloudflare.com/) & more soon™, PRs are welcome 🙌.
 
 No support for AWS lambdas
 
@@ -136,7 +136,7 @@ Please note:
 
 ## HTTP Requests
 
-Procedures with a `GET`/`DELETE` method will accept inputs via URL `query parameters`. Procedures with a `POST`/`PATCH`/`PUT` method will accept inputs via the `request body` with a `application/json` content type.
+Procedures with a `GET`/`DELETE` method will accept inputs via URL `query parameters`. Procedures with a `POST`/`PATCH`/`PUT` method will accept inputs via the `request body` with an `application/json` content type.
 
 ### Path parameters
 
@@ -206,7 +206,7 @@ To validate headers or make them available to your procedures, use `createContex
 
 ## HTTP Responses
 
-Status codes will be `200` by default for any successful requests. In the case of an error, the status code will be derived from the thrown `TRPCError` or fallback to `500`.
+Status codes will be `200` by default for any successful requests. In the case of an error, the status code will be derived from the thrown `TRPCError` or fall back to `500`.
 
 You can modify the status code or headers for any response using the `responseMeta` function.
 
@@ -214,7 +214,7 @@ Please see [error status codes here](src/adapters/node-http/errors.ts).
 
 ## Authorization
 
-To create protected endpoints, add `protect: true` to the `meta.openapi` object of each tRPC procedure. By default, you can then authenticate each request with the `createContext` function using the `Authorization` header with the `Bearer` scheme. If you wish to authenticate requests using a different/additional methods (such as custom headers, or cookies) this can be overwritten by specifying `securitySchemes` object.
+To create protected endpoints, add `protect: true` to the `meta.openapi` object of each tRPC procedure. By default, you can then authenticate each request with the `createContext` function using the `Authorization` header with the `Bearer` scheme. If you wish to authenticate requests using different/additional methods (such as custom headers, or cookies) this can be overridden by specifying a `securitySchemes` object.
 
 > **Adapter-specific request types:** the `createContext` example below receives the framework request, so headers are read with `req.headers['authorization']` (Express, Koa, Fastify, Next.js). With the standalone (`createOpenApiHttpHandler`) and fetch (`createOpenApiFetchHandler`) adapters, `req` is a Fetch [`Request`](https://developer.mozilla.org/en-US/docs/Web/API/Request): use `req.headers.get('authorization')` instead, because `req.headers.authorization` is `undefined` at runtime.
 
@@ -274,7 +274,7 @@ const body = await res.json(); /* { greeting: 'Hello Lily!' } */
 
 ## Examples
 
-_For advanced use-cases, please find examples in our [complete test suite](test)._
+_For advanced use cases, please find examples in our [complete test suite](test)._
 
 #### With Express
 
@@ -412,7 +412,7 @@ Please see [full typings here](src/types.ts).
 
 | Property             | Type                                    | Description                                                                                                                                                                                                         | Required | Default                 |
 | -------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------- |
-| `enabled`            | `boolean`                               | Exposes this procedure to `trpc-to-openapi` adapters and on the OpenAPI document.                                                                                                                                   | `false`  | `true`                  |
+| `enabled`            | `boolean`                               | Exposes this procedure to `trpc-to-openapi` adapters and in the OpenAPI document.                                                                                                                                   | `false`  | `true`                  |
 | `method`             | `HttpMethod`                            | HTTP method this endpoint is exposed on. Value can be `GET`, `POST`, `PATCH`, `PUT` or `DELETE`.                                                                                                                    | `true`   | `undefined`             |
 | `path`               | `string`                                | Pathname this endpoint is exposed on. Value must start with `/`, specify path parameters using `{}`.                                                                                                                | `true`   | `undefined`             |
 | `protect`            | `boolean`                               | Requires this endpoint to use a security scheme.                                                                                                                                                                    | `false`  | `true`                  |
@@ -435,7 +435,7 @@ Please see [full typings here](src/adapters/node-http/core.ts).
 | `router`        | `Router`   | Your application tRPC router.                          | `true`   |
 | `createContext` | `Function` | Passes contextual (`ctx`) data to procedure resolvers. | `false`  |
 | `responseMeta`  | `Function` | Returns any modifications to statusCode & headers.     | `false`  |
-| `onError`       | `Function` | Called if error occurs inside handler.                 | `false`  |
+| `onError`       | `Function` | Called if an error occurs inside the handler.          | `false`  |
 | `maxBodySize`   | `number`   | Maximum request body size in bytes (default: 100kb).   | `false`  |
 
 ---
