@@ -165,9 +165,9 @@ describe('standalone adapter', () => {
         issues: [
           {
             code: 'invalid_type',
-            expected: 'string',
-            message: 'Invalid input: expected string, received undefined',
-            path: ['payload'],
+            expected: 'object',
+            message: 'Invalid input: expected object, received string',
+            path: [],
           },
         ],
       }),
@@ -1668,6 +1668,80 @@ describe('standalone adapter', () => {
 
       expect(res.status).toBe(200);
       expect(body).toEqual({ isAdmin: false });
+    }
+  });
+
+  test('leaves optional fields the request omits out of the input', async () => {
+    const appRouter = t.router({
+      update: t.procedure
+        .meta({ openapi: { method: 'POST', path: '/update' } })
+        .input(z.object({ name: z.string().optional(), note: z.string().optional() }))
+        .output(z.object({ keys: z.array(z.string()), hasNote: z.boolean() }))
+        .mutation(({ input }) => ({ keys: Object.keys(input), hasNote: 'note' in input })),
+      search: t.procedure
+        .meta({ openapi: { method: 'GET', path: '/search' } })
+        .input(z.object({ name: z.string().optional(), page: z.number().optional() }))
+        .output(z.object({ keys: z.array(z.string()) }))
+        .query(({ input }) => ({ keys: Object.keys(input) })),
+    });
+
+    const { url } = startHttpServerWithRouter({
+      router: appRouter,
+    });
+
+    const bodyRes = await fetch(`${url}/update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'x' }),
+    });
+    expect(bodyRes.status).toBe(200);
+    expect(await bodyRes.json()).toEqual({ keys: ['name'], hasNote: false });
+
+    const queryRes = await fetch(`${url}/search?name=x`, { method: 'GET' });
+    expect(queryRes.status).toBe(200);
+    expect(await queryRes.json()).toEqual({ keys: ['name'] });
+  });
+
+  test('rejects a JSON body that is not an object instead of reading it as {}', async () => {
+    const appRouter = t.router({
+      update: t.procedure
+        .meta({ openapi: { method: 'POST', path: '/update' } })
+        .input(z.object({ name: z.string().optional() }))
+        .output(z.object({ ok: z.boolean() }))
+        .mutation(() => ({ ok: true })),
+    });
+
+    const { url } = startHttpServerWithRouter({
+      router: appRouter,
+    });
+
+    for (const [json, received] of [
+      ['[1,2]', 'array'],
+      ['"text"', 'string'],
+      ['42', 'number'],
+      ['true', 'boolean'],
+      ['null', 'null'],
+    ]) {
+      const res = await fetch(`${url}/update`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: json,
+      });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual(
+        expect.objectContaining({
+          code: 'BAD_REQUEST',
+          message: 'Input validation failed',
+          issues: [
+            expect.objectContaining({
+              code: 'invalid_type',
+              expected: 'object',
+              message: `Invalid input: expected object, received ${received}`,
+              path: [],
+            }),
+          ],
+        }),
+      );
     }
   });
 

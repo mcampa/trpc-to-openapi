@@ -115,6 +115,10 @@ const OPEN_API_METHODS: ReadonlySet<string> = new Set(['GET', 'POST', 'PATCH', '
 
 const isOpenApiMethod = (method: string): method is OpenApiMethod => OPEN_API_METHODS.has(method);
 
+/** A JSON object: not an array, a primitive or `null`. */
+const isJsonObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 /** Matches `ZodError` across separate zod installs (the parser is a peer). */
 const isZodError = (cause: unknown): cause is ZodError =>
   cause instanceof Error && cause.name === 'ZodError';
@@ -214,7 +218,7 @@ export const createOpenApiNodeHttpHandler = <
     const reqUrl = req.url ?? '';
     const url = new URL(reqUrl.startsWith('/') ? `http://127.0.0.1${reqUrl}` : reqUrl);
     const path = normalizePath(url.pathname);
-    let input: Record<string, unknown> | undefined = undefined;
+    let input: unknown = undefined;
     let ctx: inferRouterContext<TRouter> | undefined = undefined;
     let info: TRPCRequestInfo | undefined = undefined;
     let data: unknown = undefined;
@@ -267,20 +271,27 @@ export const createOpenApiNodeHttpHandler = <
       // input should stay undefined if z.void()
       if (!instanceofZodTypeLikeVoid(unwrappedSchema)) {
         const source = useBody ? await getBody(req, maxBodySize) : getQuery(req, url);
-        // Merge into a null-prototype object so a "__proto__" key coming from
-        // a pre-parsed body or query string stays an own property, then
-        // sanitize into the normal-prototype object user code expects.
-        const rawInput = createNullPrototypeRecord<unknown>();
-        if (typeof source === 'object' && source !== null) {
-          Object.assign(rawInput, source);
+        if (useBody && source !== undefined && !isJsonObject(source)) {
+          // A JSON array, string, number, boolean or null has no input fields
+          // to merge. Pass it to the input parser unchanged, so it fails
+          // validation as it would over tRPC instead of arriving as `{}`.
+          input = sanitizeInput(source);
+        } else {
+          // Merge into a null-prototype object so a "__proto__" key coming from
+          // a pre-parsed body or query string stays an own property, then
+          // sanitize into the normal-prototype object user code expects.
+          const rawInput = createNullPrototypeRecord<unknown>();
+          if (isJsonObject(source)) {
+            Object.assign(rawInput, source);
+          }
+          Object.assign(rawInput, pathInput);
+          input = sanitizeInput(rawInput);
         }
-        Object.assign(rawInput, pathInput);
-        input = sanitizeInput(rawInput);
       }
 
       // if supported, coerce all string values to correct types
       let procedureInput: unknown = input;
-      if (input && zodSupportsCoerce && instanceofZodTypeObject(unwrappedSchema)) {
+      if (isJsonObject(input) && zodSupportsCoerce && instanceofZodTypeObject(unwrappedSchema)) {
         // The fields of the schema that first receives the input, which `coerceInput` reads too.
         const inputSide = unwrapZodInputSide(inputParser);
         const inputShape = instanceofZodTypeObject(inputSide)
