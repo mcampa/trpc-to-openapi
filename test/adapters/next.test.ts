@@ -50,6 +50,7 @@ const createOpenApiNextHandlerCaller = <TRouter extends OpenApiRouter>(
     createContext: handlerOpts.createContext ?? createContextMock,
     responseMeta: handlerOpts.responseMeta ?? responseMetaMock,
     onError: handlerOpts.onError ?? onErrorMock,
+    formatErrorBody: handlerOpts.formatErrorBody,
   } as any);
 
   return (req: {
@@ -223,6 +224,30 @@ describe('next adapter', () => {
     });
     expect(createContextMock).toHaveBeenCalledTimes(0);
     expect(responseMetaMock).toHaveBeenCalledTimes(0);
+    expect(onErrorMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('with invalid path and formatErrorBody', async () => {
+    const t2 = initTRPC.meta<OpenApiMeta>().create({
+      errorFormatter: ({ error }) => ({ success: false, error: error.message }),
+    });
+    const appRouter = t2.router({});
+
+    const openApiNextHandlerCaller = createOpenApiNextHandlerCaller({
+      router: appRouter,
+      formatErrorBody: ({ errorShape }) => errorShape,
+    });
+
+    const res = await openApiNextHandlerCaller({
+      method: 'GET',
+      query: {},
+    });
+
+    expect(res.statusCode).toBe(500);
+    expect(res.body).toStrictEqual({
+      success: false,
+      error: 'Query "trpc" not found - is the `trpc-to-openapi` file named `[...trpc].ts`?',
+    });
     expect(onErrorMock).toHaveBeenCalledTimes(1);
   });
 });

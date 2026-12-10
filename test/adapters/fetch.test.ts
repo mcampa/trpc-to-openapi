@@ -5,6 +5,7 @@ import { z } from 'zod/v4';
 
 import {
   CreateOpenApiFetchHandlerOptions,
+  OpenApiErrorResponse,
   OpenApiMeta,
   OpenApiRouter,
   createOpenApiFetchHandler,
@@ -33,6 +34,8 @@ const createFetchHandlerCaller = <TRouter extends OpenApiRouter>(
     responseMeta: handlerOpts.responseMeta ?? responseMetaMock,
     onError: handlerOpts.onError ?? onErrorMock,
     req: handlerOpts.req,
+    maxBodySize: handlerOpts.maxBodySize,
+    formatErrorBody: handlerOpts.formatErrorBody,
     options: handlerOpts.options,
   } as CreateOpenApiFetchHandlerOptions<TRouter>);
   return openApiHttpHandler;
@@ -1112,6 +1115,109 @@ describe('fetch adapter', () => {
       expect(createContextMock).toHaveBeenCalledTimes(1);
       expect(responseMetaMock).toHaveBeenCalledTimes(1);
       expect(onErrorMock).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  test('with formatErrorBody', async () => {
+    const appRouter = t.router({
+      echo: t.procedure
+        .meta({ openapi: { method: 'POST', path: '/echo' } })
+        .input(z.object({ name: z.string() }))
+        .output(z.object({ name: z.string() }))
+        .mutation(({ input }) => input),
+      ping: t.procedure
+        .meta({ openapi: { method: 'POST', path: '/ping' } })
+        .input(z.void())
+        .output(z.string())
+        .mutation(() => 'pong'),
+    });
+
+    const formatErrorBody = ({ body }: { body: OpenApiErrorResponse }) => ({
+      ok: false,
+      reason: body.message,
+    });
+
+    {
+      const res = await createFetchHandlerCaller({
+        router: appRouter,
+        endpoint: '/',
+        formatErrorBody,
+        req: new Request('https://localhost:3000/echo', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        }),
+      });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ ok: false, reason: 'Input validation failed' });
+    }
+    {
+      const res = await createFetchHandlerCaller({
+        router: appRouter,
+        endpoint: '/',
+        formatErrorBody,
+        req: new Request('https://localhost:3000/missing', { method: 'GET' }),
+      });
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ ok: false, reason: 'Not found' });
+    }
+    {
+      // The adapter answers an oversized body itself, before the shared handler.
+      const res = await createFetchHandlerCaller({
+        router: appRouter,
+        endpoint: '/',
+        maxBodySize: 10,
+        formatErrorBody,
+        req: new Request('https://localhost:3000/ping', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ padding: 'x'.repeat(100) }),
+        }),
+      });
+
+      expect(res.status).toBe(413);
+      expect(await res.json()).toEqual({ ok: false, reason: 'Request body too large' });
+    }
+  });
+
+  test('with formatErrorBody, when a callback throws', async () => {
+    const appRouter = t.router({});
+    const req = () => new Request('https://localhost:3000/missing', { method: 'GET' });
+
+    {
+      // `onError` throws before the response is sent: the adapter's last-resort
+      // 500 goes through the hook too.
+      const res = await createFetchHandlerCaller({
+        router: appRouter,
+        endpoint: '/',
+        onError: () => {
+          throw new Error('onError failed');
+        },
+        formatErrorBody: ({ body }) => ({ ok: false, reason: body.message }),
+        req: req(),
+      });
+
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ ok: false, reason: 'Internal server error' });
+    }
+    {
+      // The hook itself throws: the last-resort 500 keeps its default body.
+      const res = await createFetchHandlerCaller({
+        router: appRouter,
+        endpoint: '/',
+        formatErrorBody: () => {
+          throw new Error('formatErrorBody failed');
+        },
+        req: req(),
+      });
+
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({
+        message: 'Internal server error',
+        code: 'INTERNAL_SERVER_ERROR',
+      });
     }
   });
 

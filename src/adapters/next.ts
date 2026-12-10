@@ -1,9 +1,10 @@
 import { TRPCError } from '@trpc/server';
 import { NextApiRequest, NextApiResponse } from 'next';
 
-import { OpenApiErrorResponse, OpenApiRouter } from '../types';
+import { OpenApiRouter } from '../types';
 import { encodePathSegments, normalizePath } from '../utils';
 import { CreateOpenApiNodeHttpHandlerOptions, createOpenApiNodeHttpHandler } from './node-http';
+import { getAdapterErrorBody } from './node-http/error-body';
 
 export type CreateOpenApiNextHandlerOptions<TRouter extends OpenApiRouter> =
   CreateOpenApiNodeHttpHandlerOptions<TRouter, NextApiRequest, NextApiResponse>;
@@ -38,11 +39,7 @@ export const createOpenApiNextHandler = <TRouter extends OpenApiRouter>(
 
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json');
-      const body: OpenApiErrorResponse = {
-        message: error.message,
-        code: error.code,
-      };
-      res.end(JSON.stringify(body));
+      res.end(JSON.stringify(getAdapterErrorBody(opts.router, error, opts.formatErrorBody)));
 
       return;
     }

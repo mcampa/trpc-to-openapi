@@ -38,6 +38,7 @@ const startHttpServerWithRouter = <TRouter extends OpenApiRouter>(
     responseMeta: handlerOpts.responseMeta ?? responseMetaMock,
     onError: handlerOpts.onError ?? onErrorMock,
     maxBodySize: handlerOpts.maxBodySize,
+    formatErrorBody: handlerOpts.formatErrorBody,
     options: handlerOpts.options,
   } as any);
 
@@ -1132,6 +1133,134 @@ describe('standalone adapter', () => {
       expect(responseMetaMock).toHaveBeenCalledTimes(1);
       expect(onErrorMock).toHaveBeenCalledTimes(1);
     }
+  });
+
+  test('with formatErrorBody, sends the body it returns', async () => {
+    const t2 = initTRPC.meta<OpenApiMeta>().create({
+      errorFormatter: ({ error }) => ({
+        warehouseId: 'w-1',
+        identifier: 'req-1',
+        success: false,
+        error: error.message,
+      }),
+    });
+
+    const appRouter = t2.router({
+      forbidden: t2.procedure
+        .meta({ openapi: { method: 'GET', path: '/forbidden' } })
+        .input(z.void())
+        .output(z.void())
+        .query(() => {
+          throw new TRPCError({ code: 'FORBIDDEN', message: 'Not your warehouse' });
+        }),
+    });
+
+    const { url } = startHttpServerWithRouter({
+      router: appRouter,
+      formatErrorBody: ({ errorShape }) => errorShape,
+    });
+
+    const res = await fetch(`${url}/forbidden`, { method: 'GET' });
+
+    expect(res.status).toBe(403);
+    expect(res.headers.get('content-type')).toBe('application/json');
+    // Exactly the router's error shape: no `message` or `code` set on top.
+    expect(await res.json()).toStrictEqual({
+      warehouseId: 'w-1',
+      identifier: 'req-1',
+      success: false,
+      error: 'Not your warehouse',
+    });
+    expect(responseMetaMock).toHaveBeenCalledTimes(1);
+    expect(onErrorMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('formatErrorBody receives the default body, the error shape and the error', async () => {
+    const formatErrorBodyMock = jest.fn(
+      ({ body }: { body: OpenApiErrorResponse; errorShape: unknown; error: TRPCError }) => ({
+        ok: false,
+        reason: body.message,
+      }),
+    );
+
+    const appRouter = t.router({
+      echo: t.procedure
+        .meta({ openapi: { method: 'POST', path: '/echo' } })
+        .input(z.object({ name: z.string() }))
+        .output(z.object({ name: z.string() }))
+        .mutation(({ input }) => input),
+    });
+
+    const { url } = startHttpServerWithRouter({
+      router: appRouter,
+      formatErrorBody: formatErrorBodyMock,
+    });
+
+    {
+      const res = await fetch(`${url}/echo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ ok: false, reason: 'Input validation failed' });
+      expect(formatErrorBodyMock).toHaveBeenCalledTimes(1);
+      expect(formatErrorBodyMock).toHaveBeenCalledWith({
+        // What the adapter sends without the option.
+        body: {
+          message: 'Input validation failed',
+          code: 'BAD_REQUEST',
+          data: expect.objectContaining({ code: 'BAD_REQUEST', httpStatus: 400, path: 'echo' }),
+          issues: [expect.objectContaining({ code: 'invalid_type', path: ['name'] })],
+        },
+        // tRPC's default shape, as its formatter returned it: a JSON-RPC `code`.
+        errorShape: expect.objectContaining({
+          code: -32600,
+          data: expect.objectContaining({ code: 'BAD_REQUEST', httpStatus: 400 }),
+        }),
+        error: expect.objectContaining({ code: 'BAD_REQUEST' }),
+      });
+    }
+    {
+      const res = await fetch(`${url}/missing`, { method: 'GET' });
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ ok: false, reason: 'Not found' });
+    }
+    {
+      formatErrorBodyMock.mockClear();
+      const res = await fetch(`${url}/echo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Lily' }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ name: 'Lily' });
+      expect(formatErrorBodyMock).not.toHaveBeenCalled();
+    }
+  });
+
+  test('formatErrorBody gets the error shape typed from the router', () => {
+    // tRPC infers a router's error shape from an `errorFormatter` that builds
+    // on its `shape`.
+    const t2 = initTRPC.meta<OpenApiMeta>().create({
+      errorFormatter: ({ shape }) => ({ ...shape, success: false as const }),
+    });
+    const appRouter = t2.router({});
+
+    const options: CreateOpenApiHttpHandlerOptions<typeof appRouter> = {
+      router: appRouter,
+      formatErrorBody: ({ errorShape }) => {
+        const success: false = errorShape.success;
+        // @ts-expect-error: this router's error shape has no `warehouseId`.
+        void errorShape.warehouseId;
+        return { success, message: errorShape.message };
+      },
+    };
+
+    expect(options.formatErrorBody).toBeDefined();
   });
 
   test('with error formatter', async () => {

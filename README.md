@@ -212,6 +212,31 @@ You can modify the status code or headers for any response using the `responseMe
 
 Please see [error status codes here](src/adapters/node-http/errors.ts).
 
+### Error response body
+
+By default, an error response's body is the router's error shape, from its `errorFormatter` or tRPC's default, with `message`, `code` and, for an input validation error, `issues` set on top.
+
+To send a body of your own, for example to match an error format a partner expects, pass `formatErrorBody` to the adapter. It receives the default `body`, the router's `errorShape` and the `error`, and returns the body to send. The status code and headers still come from the error and `responseMeta`.
+
+```typescript
+const t = initTRPC.meta<OpenApiMeta>().create({
+  errorFormatter: ({ error }) => ({ success: false, error: error.message }),
+});
+
+// ...
+
+app.use(
+  '/api',
+  createOpenApiExpressMiddleware({
+    router: appRouter,
+    // Sends `{ "success": false, "error": "..." }` and nothing else.
+    formatErrorBody: ({ errorShape }) => errorShape,
+  }),
+);
+```
+
+The generated OpenAPI document still describes the default error body.
+
 ## Authorization
 
 To create protected endpoints, add `protect: true` to the `meta.openapi` object of each tRPC procedure. By default, you can then authenticate each request with the `createContext` function using the `Authorization` header with the `Bearer` scheme. If you wish to authenticate requests using a different/additional methods (such as custom headers, or cookies) this can be overwritten by specifying `securitySchemes` object.
@@ -430,13 +455,14 @@ Please see [full typings here](src/types.ts).
 
 Please see [full typings here](src/adapters/node-http/core.ts).
 
-| Property        | Type       | Description                                            | Required |
-| --------------- | ---------- | ------------------------------------------------------ | -------- |
-| `router`        | `Router`   | Your application tRPC router.                          | `true`   |
-| `createContext` | `Function` | Passes contextual (`ctx`) data to procedure resolvers. | `false`  |
-| `responseMeta`  | `Function` | Returns any modifications to statusCode & headers.     | `false`  |
-| `onError`       | `Function` | Called if error occurs inside handler.                 | `false`  |
-| `maxBodySize`   | `number`   | Maximum request body size in bytes (default: 100kb).   | `false`  |
+| Property          | Type       | Description                                                          | Required |
+| ----------------- | ---------- | -------------------------------------------------------------------- | -------- |
+| `router`          | `Router`   | Your application tRPC router.                                        | `true`   |
+| `createContext`   | `Function` | Passes contextual (`ctx`) data to procedure resolvers.               | `false`  |
+| `responseMeta`    | `Function` | Returns any modifications to statusCode & headers.                   | `false`  |
+| `onError`         | `Function` | Called if error occurs inside handler.                               | `false`  |
+| `formatErrorBody` | `Function` | Returns the JSON body to send for an error, in place of the default. | `false`  |
+| `maxBodySize`     | `number`   | Maximum request body size in bytes (default: 100kb).                 | `false`  |
 
 ---
 

@@ -6,7 +6,12 @@ import type { CreateDocumentOptions } from 'zod-openapi';
 import { OpenApiRouter } from '../types';
 import { isJsonMediaType } from '../utils/method';
 import { stripPathPrefix } from '../utils/path';
-import { type OpenApiResponseMetaFn, createOpenApiNodeHttpHandler } from './node-http';
+import {
+  type OpenApiErrorBodyFormatter,
+  type OpenApiResponseMetaFn,
+  createOpenApiNodeHttpHandler,
+} from './node-http';
+import { getAdapterErrorBody } from './node-http/error-body';
 import { DEFAULT_MAX_BODY_SIZE, payloadTooLargeError } from './node-http/input';
 
 export type CreateOpenApiFetchHandlerOptions<TRouter extends OpenApiRouter> = Omit<
@@ -24,6 +29,12 @@ export type CreateOpenApiFetchHandlerOptions<TRouter extends OpenApiRouter> = Om
    * adapter declares and enforces it itself.
    */
   maxBodySize?: number;
+  /**
+   * Replaces the JSON body of every error response. Without it, the body is
+   * the router's error shape with `message`, `code` and `issues` set on top.
+   * The generated OpenAPI document still describes that default body.
+   */
+  formatErrorBody?: OpenApiErrorBodyFormatter<TRouter>;
   /**
    * Options forwarded to the non-production document validation, such as
    * `override` for custom scalar schemas.
@@ -246,7 +257,9 @@ export const createOpenApiFetchHandler = async <TRouter extends OpenApiRouter>(
   // proxy's `body` getter and would otherwise let the request through.
   if (payloadTooLarge) {
     return new Response(
-      JSON.stringify({ message: 'Request body too large', code: 'PAYLOAD_TOO_LARGE' }),
+      JSON.stringify(
+        getAdapterErrorBody(opts.router, payloadTooLargeError(), opts.formatErrorBody),
+      ),
       {
         status: 413,
         headers: { 'Content-Type': 'application/json' },
@@ -254,13 +267,14 @@ export const createOpenApiFetchHandler = async <TRouter extends OpenApiRouter>(
     );
   }
 
-  const { router, createContext, responseMeta, onError, options } = opts;
+  const { router, createContext, responseMeta, onError, formatErrorBody, options } = opts;
 
   const openApiHttpHandler = createOpenApiNodeHttpHandler<TRouter, Request, ServerResponse>({
     router,
     responseMeta,
     options,
     onError,
+    formatErrorBody,
     // The core handler calls `createContext` with `{ req, res, info }`, while
     // the fetch contract provides the response headers as well.
     createContext: createContext
@@ -288,16 +302,26 @@ export const createOpenApiFetchHandler = async <TRouter extends OpenApiRouter>(
       resolve(response);
     };
 
-    const internalServerError = () =>
+    // The last resort when a callback such as `onError` throws. Its body goes
+    // through `formatErrorBody` too, unless that is the callback that threw.
+    const internalServerError = () => {
+      const error = new TRPCError({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error',
+      });
+      let body: unknown;
+      try {
+        body = getAdapterErrorBody(router, error, formatErrorBody);
+      } catch {
+        body = { message: error.message, code: error.code };
+      }
       settle(
-        new Response(
-          JSON.stringify({ message: 'Internal server error', code: 'INTERNAL_SERVER_ERROR' }),
-          {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' },
-          },
-        ),
+        new Response(JSON.stringify(body), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        }),
       );
+    };
 
     const res: FetchResponseAdapter = {
       setHeader: (key: string, value: string | readonly string[]) => {
