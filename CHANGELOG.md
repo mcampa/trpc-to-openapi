@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.6.0
+
+### Behavior changes
+
+- fix: a JSON request body that is not an object (an array, string, number, boolean or `null`) now fails input validation with `400 Input validation failed`, as it does over tRPC. It used to reach a procedure whose input fields are all optional as `{}`. `onError`, `errorFormatter` and tRPC middlewares that read the raw input now receive that body as sent ([#191](https://github.com/mcampa/trpc-to-openapi/pull/191)).
+- fix(fastify): the plugin types `createContext` and `onError` with Fastify's request and reply, which is what they receive at runtime. Callbacks typed with Node's `IncomingMessage` since 3.4.0 need their parameter types updated ([#187](https://github.com/mcampa/trpc-to-openapi/pull/187)) by [@meriadec](https://github.com/meriadec).
+
+### Fixes
+
+- fix: optional input fields that a request leaves out stay absent from the input, as over tRPC, instead of arriving as own `undefined` keys, so `Object.keys(input)` and `"key" in input` only report fields the client sent. Regression in 3.4.0. Fields named after `Object.prototype` members (`toString`, `constructor`, ...) keep the 3.4.0 protection ([#191](https://github.com/mcampa/trpc-to-openapi/pull/191)). Closes [#188](https://github.com/mcampa/trpc-to-openapi/issues/188).
+- fix: an empty JSON body is read as no body in the standalone, fetch and Hono adapters, as in the other adapters, instead of returning `400 PARSE_ERROR` ([#192](https://github.com/mcampa/trpc-to-openapi/pull/192)).
+- fix: each operation keeps its own error response `description`. Before, the first operation that declared a status code set the description for every operation using it. The shared `error.<code>` components now take their `title` and `example` from the code's generic message, so the default 400/401/403 components read "Bad request", "Unauthorized" and "Forbidden" ([#185](https://github.com/mcampa/trpc-to-openapi/pull/185)) by [@RClaudiuM](https://github.com/RClaudiuM). Closes [#172](https://github.com/mcampa/trpc-to-openapi/issues/172).
+- fix: ESM consumers get ESM type declarations. `exports` now gives `import` the `.d.mts` declarations of the ESM build and `require` the CommonJS ones, with `types` first in each, so TypeScript's `node16`, `nodenext` and `bundler` resolution no longer see CommonJS types for ESM ([#193](https://github.com/mcampa/trpc-to-openapi/pull/193)).
+
+### CI and release
+
+- ci: npm releases are published from `.github/workflows/release.yml` through npm trusted publishing, with provenance, and each version gets a `vX.Y.Z` tag and a GitHub Release. No npm token is stored in the repository. CI also lints, checks formatting, runs `publint` and `attw` on the package, and installs the packed tarball on Node 20, 22 and 24 ([#190](https://github.com/mcampa/trpc-to-openapi/pull/190), [#193](https://github.com/mcampa/trpc-to-openapi/pull/193)).
+- chore: bump `cors` to 2.8.6 in the lockfile ([#184](https://github.com/mcampa/trpc-to-openapi/pull/184)).
+
 ## 3.5.0
 
 - feat: add a Hono adapter (`createOpenApiHonoHandler`). It is a thin wrapper over the fetch adapter: it takes the native `Request` from `c.req.raw`, passes the Hono `Context` to `createContext`, and defaults `endpoint` to `/` ([#165](https://github.com/mcampa/trpc-to-openapi/pull/165)) by [@VikalpP](https://github.com/VikalpP). Closes [#147](https://github.com/mcampa/trpc-to-openapi/issues/147).
