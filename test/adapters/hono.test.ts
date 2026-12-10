@@ -3,11 +3,7 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { z } from 'zod/v4';
 
-import {
-  OpenApiMeta,
-  OpenApiRouter,
-  createOpenApiHonoHandler,
-} from '../../src';
+import { OpenApiMeta, OpenApiRouter, createOpenApiHonoHandler } from '../../src';
 
 const t = initTRPC.meta<OpenApiMeta>().context().create();
 

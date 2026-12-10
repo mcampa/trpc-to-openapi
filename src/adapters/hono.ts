@@ -1,11 +1,11 @@
-import type { FetchCreateContextFnOptions, FetchCreateContextFn } from '@trpc/server/adapters/fetch';
+import type {
+  FetchCreateContextFnOptions,
+  FetchCreateContextFn,
+} from '@trpc/server/adapters/fetch';
 import type { Context } from 'hono';
 
 import { OpenApiRouter } from '../types';
-import {
-  CreateOpenApiFetchHandlerOptions,
-  createOpenApiFetchHandler,
-} from './fetch';
+import { CreateOpenApiFetchHandlerOptions, createOpenApiFetchHandler } from './fetch';
 
 export type CreateOpenApiHonoHandlerOptions<TRouter extends OpenApiRouter> = Omit<
   CreateOpenApiFetchHandlerOptions<TRouter>,
@@ -29,7 +29,12 @@ export const createOpenApiHonoHandler = <TRouter extends OpenApiRouter>(
       req: c.req.raw,
       endpoint: endpoint ?? '/',
       createContext: createContext
-        ? (fetchOpts) => createContext(fetchOpts, c)
+        ? (fetchOpts) => {
+            // `unknown`, as in the fetch adapter: the context is the router's own
+            // and passes through unchanged.
+            const result: unknown = createContext(fetchOpts, c);
+            return result;
+          }
         : undefined,
     } as CreateOpenApiFetchHandlerOptions<TRouter>);
 };
