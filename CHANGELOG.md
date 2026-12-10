@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.7.0
+
+### Features
+
+- feat: a `formatErrorBody` option on every adapter replaces the JSON body of error responses, for an API whose errors must follow a format of its own, such as a partner's. It receives the default body, the router's error shape and the error, and returns the body to send. Status codes and headers still come from the error and `responseMeta`. It also covers the errors the adapters answer themselves: the fetch and Hono 413 for an oversized body, the fetch adapter's last-resort 500 when a callback throws, and the Next and Nuxt 500 for a missing `trpc` query. Without the option, error bodies are unchanged. The generated OpenAPI document still describes the default error body ([#195](https://github.com/mcampa/trpc-to-openapi/pull/195)). Closes [#168](https://github.com/mcampa/trpc-to-openapi/issues/168), reported by [@jimpanzeeee](https://github.com/jimpanzeeee).
+
 ## 3.6.0
 
 ### Behavior changes
