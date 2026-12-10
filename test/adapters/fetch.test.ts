@@ -704,6 +704,49 @@ describe('fetch adapter', () => {
     expect(onErrorMock).toHaveBeenCalledTimes(1);
   });
 
+  test('with an empty body', async () => {
+    const appRouter = t.router({
+      optional: t.procedure
+        .meta({ openapi: { method: 'POST', path: '/optional' } })
+        .input(z.object({ name: z.string().optional() }))
+        .output(z.object({ name: z.string() }))
+        .mutation(({ input }) => ({ name: input.name ?? 'none' })),
+      required: t.procedure
+        .meta({ openapi: { method: 'POST', path: '/required' } })
+        .input(z.object({ payload: z.string() }))
+        .output(z.object({ payload: z.string() }))
+        .mutation(({ input }) => ({ payload: input.payload })),
+    });
+
+    const post = (path: string, body?: string) =>
+      createFetchHandlerCaller({
+        router: appRouter,
+        endpoint: '/',
+        req: new Request(`https://localhost:3000${path}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        }),
+      });
+
+    // No body is read as no input fields, not as malformed JSON.
+    for (const body of [undefined, '']) {
+      const optionalRes = await post('/optional', body);
+      expect(optionalRes.status).toBe(200);
+      expect(await optionalRes.json()).toEqual({ name: 'none' });
+    }
+
+    const requiredRes = await post('/required', '');
+    expect(requiredRes.status).toBe(400);
+    expect(await requiredRes.json()).toEqual(
+      expect.objectContaining({
+        message: 'Input validation failed',
+        code: 'BAD_REQUEST',
+        issues: [expect.objectContaining({ path: ['payload'] })],
+      }),
+    );
+  });
+
   test('with multiple input query string params', async () => {
     const appRouter = t.router({
       sayHello: t.procedure

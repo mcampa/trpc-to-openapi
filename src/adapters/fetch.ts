@@ -141,8 +141,9 @@ const getRequestBody = async (req: Request, maxBodySize: number): Promise<Reques
   try {
     return {
       isValid: true,
-      // use JSON.parse instead of req.json() because req.json() does not throw on invalid JSON
-      data: JSON.parse(body.text),
+      // use JSON.parse instead of req.json() because req.json() does not throw on invalid JSON.
+      // An empty body is no body, as in the Node adapters, not malformed JSON.
+      data: body.text === '' ? undefined : JSON.parse(body.text),
     };
   } catch (cause) {
     return { isValid: false, cause };
