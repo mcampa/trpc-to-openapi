@@ -690,14 +690,16 @@ const coerceValue = (
     if (!isRecord(input)) return input;
     const coerced = copyObjectForCoercion(input);
     for (const [key, shapeSchema] of Object.entries(type.shape)) {
-      // Define own `undefined` for absent keys. The input has a normal
-      // prototype, so inherited names such as `toString`, `constructor`,
-      // `valueOf` and `hasOwnProperty` would otherwise resolve to members of
-      // `Object.prototype` when zod reads the input.
-      const value = hasOwn(coerced, key)
-        ? coerceValue(shapeSchema, coerced[key], mode, state)
-        : undefined;
-      setOwn(coerced, key, value);
+      if (hasOwn(coerced, key)) {
+        setOwn(coerced, key, coerceValue(shapeSchema, coerced[key], mode, state));
+      } else if (key in coerced) {
+        // The copy has a normal prototype, so an absent key named after an
+        // `Object.prototype` member (`toString`, `constructor`, `valueOf`,
+        // `hasOwnProperty`...) would resolve to that member when zod reads the
+        // input. Shadow only those keys with an own `undefined`: any other
+        // absent key stays absent, as it does over tRPC.
+        setOwn(coerced, key, undefined);
+      }
     }
     return coerced;
   }

@@ -181,9 +181,9 @@ describe('fetch adapter', () => {
         issues: [
           {
             code: 'invalid_type',
-            expected: 'string',
-            message: 'Invalid input: expected string, received undefined',
-            path: ['payload'],
+            expected: 'object',
+            message: 'Invalid input: expected object, received string',
+            path: [],
           },
         ],
       }),
@@ -1418,5 +1418,42 @@ describe('fetch adapter', () => {
     expect(createContextMock).toHaveBeenCalledTimes(0);
     expect(responseMetaMock).toHaveBeenCalledTimes(1);
     expect(onErrorMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('leaves omitted optional fields out of the input and rejects a body that is not an object', async () => {
+    const appRouter = t.router({
+      update: t.procedure
+        .meta({ openapi: { method: 'POST', path: '/update' } })
+        .input(z.object({ name: z.string().optional(), note: z.string().optional() }))
+        .output(z.object({ keys: z.array(z.string()) }))
+        .mutation(({ input }) => ({ keys: Object.keys(input) })),
+    });
+
+    const post = (body: string) =>
+      createFetchHandlerCaller({
+        router: appRouter,
+        endpoint: '/',
+        req: new Request('https://localhost:3000/update', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        }),
+      });
+
+    const res = await post('{"name":"x"}');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ keys: ['name'] });
+
+    for (const body of ['[1,2]', '"text"', '42']) {
+      const rejected = await post(body);
+      expect(rejected.status).toBe(400);
+      expect(await rejected.json()).toEqual(
+        expect.objectContaining({
+          code: 'BAD_REQUEST',
+          message: 'Input validation failed',
+          issues: [expect.objectContaining({ expected: 'object', path: [] })],
+        }),
+      );
+    }
   });
 });
