@@ -28,6 +28,13 @@ export const createOpenApiHonoHandler = <TRouter extends OpenApiRouter>(
       ...rest,
       req: c.req.raw,
       endpoint: endpoint ?? '/',
-      createContext: createContext ? (fetchOpts) => createContext(fetchOpts, c) : undefined,
+      createContext: createContext
+        ? (fetchOpts) => {
+            // `unknown`, as in the fetch adapter: the context is the router's own
+            // and passes through unchanged.
+            const result: unknown = createContext(fetchOpts, c);
+            return result;
+          }
+        : undefined,
     } as CreateOpenApiFetchHandlerOptions<TRouter>);
 };
