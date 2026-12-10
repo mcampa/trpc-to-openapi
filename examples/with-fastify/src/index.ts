@@ -42,7 +42,7 @@ async function main() {
     specification: { document: openApiDocument },
   });
 
-  await app.register(fastifySwaggerUi as any, {
+  await app.register(fastifySwaggerUi, {
     routePrefix: '/docs',
   });
 
