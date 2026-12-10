@@ -1,5 +1,5 @@
 import { type HTTPHeaders } from '@trpc/client';
-import { TRPCError, type inferRouterContext } from '@trpc/server';
+import { TRPCError, type inferRouterContext, type inferRouterError } from '@trpc/server';
 import { type NodeHTTPResponse } from '@trpc/server/adapters/node-http';
 import type { CreateDocumentOptions } from 'zod-openapi';
 import {
@@ -74,6 +74,23 @@ export type OpenApiErrorHandler<TRouter extends OpenApiRouter, TRequest> = (opts
   req: TRequest;
 }) => void;
 
+/**
+ * Builds the JSON body of an error response, for an API whose errors must
+ * follow a contract of their own.
+ *
+ * `body` is what the adapter sends without this option: the router's error
+ * shape with `message`, `code` and, for an input validation error, `issues`
+ * set on top. `errorShape` is the router's error shape alone, as its
+ * `errorFormatter` (or tRPC's default) returned it. The return value is sent
+ * as the body instead. The status code and headers still come from the error
+ * and `responseMeta`.
+ */
+export type OpenApiErrorBodyFormatter<TRouter extends OpenApiRouter> = (opts: {
+  body: OpenApiErrorResponse;
+  errorShape: inferRouterError<TRouter>;
+  error: TRPCError;
+}) => unknown;
+
 export interface CreateOpenApiNodeHttpHandlerOptions<
   TRouter extends OpenApiRouter,
   TRequest extends OpenApiHTTPRequest,
@@ -83,6 +100,12 @@ export interface CreateOpenApiNodeHttpHandlerOptions<
   createContext?: OpenApiCreateContextFn<TRouter, TRequest, TResponse>;
   responseMeta?: OpenApiResponseMetaFn<TRouter>;
   onError?: OpenApiErrorHandler<TRouter, TRequest>;
+  /**
+   * Replaces the JSON body of every error response. Without it, the body is
+   * the router's error shape with `message`, `code` and `issues` set on top.
+   * The generated OpenAPI document still describes that default body.
+   */
+  formatErrorBody?: OpenApiErrorBodyFormatter<TRouter>;
   maxBodySize?: number;
   /**
    * Options forwarded to the non-production document validation, such as
@@ -178,7 +201,7 @@ export const createOpenApiNodeHttpHandler = <
     });
   }
 
-  const { createContext, responseMeta, onError, maxBodySize } = opts;
+  const { createContext, responseMeta, onError, formatErrorBody, maxBodySize } = opts;
   // The cache is memoized on the original router so creating a handler per
   // request (as the fetch adapter does) does not rebuild it.
   const getProcedure = createProcedureCache(opts.router);
@@ -385,7 +408,8 @@ export const createOpenApiNodeHttpHandler = <
         path: procedure?.path,
         input,
         ctx,
-      }) as { message?: string } & Record<string, unknown>;
+      }) as inferRouterError<TRouter>;
+      const shape = errorShape as { message?: string } & Record<string, unknown>;
 
       const zodError = isZodError(error.cause) ? error.cause : undefined;
       const isInputValidationError = error.code === 'BAD_REQUEST' && zodError !== undefined;
@@ -393,14 +417,18 @@ export const createOpenApiNodeHttpHandler = <
       const statusCode = meta?.status ?? TRPC_ERROR_CODE_HTTP_STATUS[error.code] ?? 500;
       const headers = meta?.headers ?? {};
       const body: OpenApiErrorResponse = {
-        ...errorShape, // Pass the error through
+        ...shape, // Pass the error through
         message: isInputValidationError
           ? 'Input validation failed'
-          : (errorShape?.message ?? error.message ?? 'An error occurred'),
+          : (shape?.message ?? error.message ?? 'An error occurred'),
         code: error.code,
         issues: isInputValidationError ? zodError?.issues : undefined,
       };
-      sendResponse(statusCode, headers, body);
+      sendResponse(
+        statusCode,
+        headers,
+        formatErrorBody ? formatErrorBody({ body, errorShape, error }) : body,
+      );
     }
   };
 };

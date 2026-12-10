@@ -112,4 +112,22 @@ describe('hono adapter', () => {
       expect.objectContaining({ message: 'Not found', code: 'NOT_FOUND' }),
     );
   });
+
+  test('with formatErrorBody', async () => {
+    const appRouter = t.router({});
+
+    const app = new Hono();
+    app.use(
+      '/*',
+      createOpenApiHonoHandler({
+        router: appRouter,
+        endpoint: '/',
+        formatErrorBody: ({ body }) => ({ ok: false, reason: body.message }),
+      }),
+    );
+    const res = await app.request('/missing', { method: 'GET' });
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ ok: false, reason: 'Not found' });
+  });
 });

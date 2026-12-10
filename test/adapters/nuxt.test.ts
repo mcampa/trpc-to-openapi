@@ -31,6 +31,7 @@ const createOpenApiNuxtHandlerCaller = <TRouter extends OpenApiRouter>(
     createContext: handlerOpts.createContext ?? createContextMock,
     responseMeta: handlerOpts.responseMeta ?? responseMetaMock,
     onError: handlerOpts.onError ?? onErrorMock,
+    formatErrorBody: handlerOpts.formatErrorBody,
   } as never);
 
   /* eslint-disable-next-line @typescript-eslint/no-misused-promises, no-async-promise-executor */
@@ -214,6 +215,30 @@ describe('nuxt adapter', () => {
     });
     expect(createContextMock).toHaveBeenCalledTimes(0);
     expect(responseMetaMock).toHaveBeenCalledTimes(0);
+    expect(onErrorMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('with invalid path and formatErrorBody', async () => {
+    const t2 = initTRPC.meta<OpenApiMeta>().create({
+      errorFormatter: ({ error }) => ({ success: false, error: error.message }),
+    });
+    const appRouter = t2.router({});
+
+    const openApiNuxtHandlerCaller = createOpenApiNuxtHandlerCaller({
+      router: appRouter,
+      formatErrorBody: ({ errorShape }) => errorShape,
+    });
+
+    const res = await openApiNuxtHandlerCaller({
+      method: 'GET',
+      params: {},
+    });
+
+    expect(res.statusCode).toBe(500);
+    expect(res.body).toStrictEqual({
+      success: false,
+      error: 'Query "trpc" not found - is the `trpc-to-openapi` file named `[...trpc].ts`?',
+    });
     expect(onErrorMock).toHaveBeenCalledTimes(1);
   });
 });

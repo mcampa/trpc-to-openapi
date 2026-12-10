@@ -2,9 +2,10 @@ import { TRPCError } from '@trpc/server';
 import type { NodeIncomingMessage, NodeServerResponse } from 'h3';
 import { defineEventHandler, getQuery } from 'h3';
 
-import { OpenApiErrorResponse, OpenApiRouter } from '../types';
+import { OpenApiRouter } from '../types';
 import { normalizePath } from '../utils';
 import { CreateOpenApiNodeHttpHandlerOptions, createOpenApiNodeHttpHandler } from './node-http';
+import { getAdapterErrorBody } from './node-http/error-body';
 
 export type CreateOpenApiNuxtHandlerOptions<TRouter extends OpenApiRouter> = Omit<
   CreateOpenApiNodeHttpHandlerOptions<TRouter, NodeIncomingMessage, NodeServerResponse>,
@@ -41,11 +42,9 @@ export const createOpenApiNuxtHandler = <TRouter extends OpenApiRouter>(
 
       event.node.res.statusCode = 500;
       event.node.res.setHeader('Content-Type', 'application/json');
-      const body: OpenApiErrorResponse = {
-        message: error.message,
-        code: error.code,
-      };
-      event.node.res.end(JSON.stringify(body));
+      event.node.res.end(
+        JSON.stringify(getAdapterErrorBody(opts.router, error, opts.formatErrorBody)),
+      );
 
       return;
     }
