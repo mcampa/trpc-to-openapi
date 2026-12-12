@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.8.0
+
+### Features
+
+- feat: a `transformOutput` option on every adapter rewrites the body of a successful response before it is serialized, for an API whose REST responses must differ from what its tRPC clients receive, such as a `Decimal` sent as a fixed-scale string. It receives the procedure's output, its `outputParser` (the schema passed to `.output()`), the procedure, its `path` and `type`, the `input` the procedure was called with and the `ctx`, and returns the body to send. It can be async. `responseMeta` receives the body it returned; if it throws, the request is answered with an error. Without the option, response bodies are unchanged. The generated OpenAPI document still describes the procedure's output schema ([#204](https://github.com/mcampa/trpc-to-openapi/pull/204)).
+
 ## 3.7.1
 
 ### Fixes
