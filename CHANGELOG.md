@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.7.1
+
+### Fixes
+
+- fix: the published type declarations no longer import `@trpc/client`, which is not a dependency of this package. In a project without it, the `headers` that `responseMeta` returns was typed `any` (with `skipLibCheck`) or failed to resolve (without it). `headers` is now a header record or a `Headers` instance, which is what the adapters send. A `Map` or an array of header pairs, which the old type allowed but the adapters never sent, now fails to compile. `check:package` now fails when a published declaration imports a package that is not a dependency or peer dependency ([#202](https://github.com/mcampa/trpc-to-openapi/pull/202)).
+
+### Docs, CI and dependencies
+
+- docs: `SECURITY.md` asks for vulnerabilities to be reported through GitHub's private vulnerability reporting, and explains how to check a release's provenance with `npm audit signatures` ([#201](https://github.com/mcampa/trpc-to-openapi/pull/201)).
+- chore: the dev tools and examples are on current versions, which clears most of the open Dependabot alerts. The Fastify example moved to Fastify 5 and its plugins. Dependabot now proposes updates weekly, after a 7-day cooldown, with the tools' and examples' minor and patch updates grouped into one pull request ([#197](https://github.com/mcampa/trpc-to-openapi/pull/197), [#199](https://github.com/mcampa/trpc-to-openapi/pull/199), [#200](https://github.com/mcampa/trpc-to-openapi/pull/200), [#203](https://github.com/mcampa/trpc-to-openapi/pull/203)).
+
 ## 3.7.0
 
 ### Features
