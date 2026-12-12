@@ -1346,6 +1346,38 @@ describe('standalone adapter', () => {
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual(expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR' }));
     expect(onErrorMock).toHaveBeenCalledTimes(1);
+    // Not the procedure's own output, which the transform never rewrote.
+    expect(responseMetaMock).toHaveBeenCalledTimes(1);
+    expect(responseMetaMock).toHaveBeenCalledWith(
+      expect.objectContaining({ data: [undefined], errors: [expect.any(TRPCError)] }),
+    );
+  });
+
+  test('transformOutput gets the input the procedure was called with', async () => {
+    const transformOutputMock = jest.fn(({ data }: { data: unknown }) => data);
+
+    const appRouter = t.router({
+      product: t.procedure
+        .meta({ openapi: { method: 'GET', path: '/products/{id}' } })
+        .input(
+          z.object({ id: z.string(), scale: z.number().default(2), page: z.number().default(1) }),
+        )
+        .output(z.object({ scale: z.number() }))
+        .query(({ input }) => ({ scale: input.scale })),
+    });
+
+    const { url } = startHttpServerWithRouter({
+      router: appRouter,
+      transformOutput: transformOutputMock,
+    });
+
+    const res = await fetch(`${url}/products/p-1?scale=3`, { method: 'GET' });
+
+    expect(await res.json()).toStrictEqual({ scale: 3 });
+    // `scale` converted from the query string; `page`'s default has not run.
+    expect(transformOutputMock).toHaveBeenCalledWith(
+      expect.objectContaining({ input: { id: 'p-1', scale: 3 } }),
+    );
   });
 
   test('formatErrorBody gets the error shape typed from the router', () => {

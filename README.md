@@ -241,6 +241,8 @@ The generated OpenAPI document still describes the default error body.
 
 By default, a successful response's body is what the procedure returned, after its output parser. To send something else over REST while your tRPC clients keep receiving the procedure's own output, pass `transformOutput` to the adapter. It receives the `data`, the procedure's `outputParser` (the schema passed to `.output()`), the `procedure` itself, its `path` and `type`, the `input` and the `ctx`, and returns the body to send. It can be async.
 
+`input` is the request's input as the procedure was called with it, before validation: query and path values are converted to the schema's types (`?scale=3` is `3`, not `'3'`), but the schema's defaults and transforms have not run.
+
 ```typescript
 app.use(
   '/api',
@@ -253,7 +255,7 @@ app.use(
 );
 ```
 
-`responseMeta` receives the body `transformOutput` returned. If it throws, the request is answered with an error, as when a procedure throws. The generated OpenAPI document still describes the procedure's output schema, so declare the difference there yourself, for example with zod-openapi's `override` option.
+`responseMeta` receives the body `transformOutput` returned. If it throws, the request is answered with an error, as when a procedure throws, and `responseMeta` receives no data. The generated OpenAPI document still describes the procedure's output schema, so declare the difference there yourself, for example with zod-openapi's `override` option.
 
 ## Authorization
 

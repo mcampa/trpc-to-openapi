@@ -99,10 +99,14 @@ export type OpenApiErrorBodyFormatter<TRouter extends OpenApiRouter> = (opts: {
  *
  * `data` is what the procedure returned, after its output parser.
  * `outputParser` is that parser, the schema passed to `.output()`, to drive
- * the rewrite with; `procedure` is the procedure itself, for its `meta`. The
- * return value, or what it
- * resolves to, is sent as the body instead, and is what `responseMeta`
- * receives. Throwing answers the request with an error, as a procedure does.
+ * the rewrite with; `procedure` is the procedure itself, for its `meta`.
+ * `input` is the request's input as the procedure was called with it, before
+ * validation: query and path values are converted to the schema's types, but
+ * its defaults and transforms have not run.
+ *
+ * The return value, or what it resolves to, is sent as the body instead, and
+ * is what `responseMeta` receives. Throwing answers the request with an
+ * error, as a procedure does, and `responseMeta` then receives no data.
  */
 export type OpenApiOutputTransformer<TRouter extends OpenApiRouter> = (opts: {
   data: unknown;
@@ -393,18 +397,20 @@ export const createOpenApiNodeHttpHandler = <
       const caller = router.createCaller(ctx);
       const procedureFn = getCallerProcedure(caller, procedure.path);
 
-      data = await procedureFn(procedureInput);
-      if (transformOutput) {
-        data = await transformOutput({
-          data,
-          outputParser,
-          type: procedure.type,
-          path: procedure.path,
-          procedure: procedure.procedure,
-          input,
-          ctx,
-        });
-      }
+      // `data` is assigned once the transform resolves: if it throws, the
+      // error's `responseMeta` gets no data, as when the procedure throws.
+      const output = await procedureFn(procedureInput);
+      data = transformOutput
+        ? await transformOutput({
+            data: output,
+            outputParser,
+            type: procedure.type,
+            path: procedure.path,
+            procedure: procedure.procedure,
+            input: procedureInput,
+            ctx,
+          })
+        : output;
 
       const meta = responseMeta?.({
         type: procedure.type,
