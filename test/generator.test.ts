@@ -1597,13 +1597,9 @@ describe('generator', () => {
         "content": Object {
           "application/json": Object {
             "schema": Object {
-              "anyOf": Array [
-                Object {
-                  "type": "string",
-                },
-                Object {
-                  "type": "null",
-                },
+              "type": Array [
+                "string",
+                "null",
               ],
             },
           },
@@ -2043,7 +2039,6 @@ describe('generator', () => {
         Object {
           "in": "query",
           "name": "payload",
-          "required": true,
           "schema": Object {
             "type": "number",
           },
@@ -2401,7 +2396,7 @@ describe('generator', () => {
                 "allowed": Object {
                   "items": Object {
                     "format": "email",
-                    "pattern": "^(?!\\\\.)(?!.*\\\\.\\\\.)([A-Za-z0-9_'+\\\\-\\\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$",
                     "type": "string",
                   },
                   "type": "array",
@@ -2409,7 +2404,7 @@ describe('generator', () => {
                 "blocked": Object {
                   "items": Object {
                     "format": "email",
-                    "pattern": "^(?!\\\\.)(?!.*\\\\.\\\\.)([A-Za-z0-9_'+\\\\-\\\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$",
                     "type": "string",
                   },
                   "type": "array",
@@ -2436,7 +2431,7 @@ describe('generator', () => {
                 "allowed": Object {
                   "items": Object {
                     "format": "email",
-                    "pattern": "^(?!\\\\.)(?!.*\\\\.\\\\.)([A-Za-z0-9_'+\\\\-\\\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$",
                     "type": "string",
                   },
                   "type": "array",
@@ -2444,7 +2439,7 @@ describe('generator', () => {
                 "blocked": Object {
                   "items": Object {
                     "format": "email",
-                    "pattern": "^(?!\\\\.)(?!.*\\\\.\\\\.)([A-Za-z0-9_'+\\\\-\\\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\\\-]+\\\\.)*[A-Za-z0-9_'+\\\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\\\-]*\\\\.)+[A-Za-z]{2,}$",
                     "type": "string",
                   },
                   "type": "array",
