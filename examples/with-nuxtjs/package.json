@@ -10,13 +10,13 @@
   },
   "devDependencies": {
     "@types/node": "^22",
-    "nuxt": "3.19.3"
+    "nuxt": "3.21.11"
   },
   "dependencies": {
     "@trpc/server": "^11.1.0",
     "trpc-nuxt": "1.2.0",
     "trpc-to-openapi": "workspace:*",
     "zod": "^4.0.0",
-    "zod-openapi": "5.4.2"
+    "zod-openapi": "5.4.6"
   }
 }

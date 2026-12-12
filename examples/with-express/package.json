@@ -14,7 +14,7 @@
     "uuid": "^11.0.3",
     "trpc-to-openapi": "workspace:*",
     "zod": "^4.0.0",
-    "zod-openapi": "5.4.2"
+    "zod-openapi": "5.4.6"
   },
   "devDependencies": {
     "@types/cors": "^2.8.13",

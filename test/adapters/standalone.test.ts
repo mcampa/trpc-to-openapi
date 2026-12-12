@@ -1007,7 +1007,7 @@ describe('standalone adapter', () => {
             \\"expected\\": \\"void\\",
             \\"code\\": \\"invalid_type\\",
             \\"path\\": [],
-            \\"message\\": \\"Invalid input: expected void, received Object\\"
+            \\"message\\": \\"Invalid input: expected void, received object\\"
           }
         ]"
       `);

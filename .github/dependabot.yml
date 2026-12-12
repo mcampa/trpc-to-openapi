@@ -3,6 +3,22 @@ updates:
   - package-ecosystem: 'npm'
     directory: '/'
     schedule:
-      interval: 'daily'
-    reviewers:
-      - 'mcampa'
+      interval: 'weekly'
+    # Propose a new version only once it has been published for a week, so a
+    # compromised release is more likely to be caught and pulled before it
+    # lands here. Security updates are not delayed.
+    cooldown:
+      default-days: 7
+    groups:
+      # The tools and examples, in one pull request a week. The package's own
+      # dependencies (co-body, h3, openapi3-ts) still get a pull request each,
+      # and so does every major version, which usually needs code changes.
+      dev-and-examples:
+        applies-to: version-updates
+        patterns: ['*']
+        exclude-patterns: ['co-body', 'h3', 'openapi3-ts']
+        update-types: ['minor', 'patch']
+      security-dev-and-examples:
+        applies-to: security-updates
+        patterns: ['*']
+        exclude-patterns: ['co-body', 'h3', 'openapi3-ts']
