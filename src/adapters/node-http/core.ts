@@ -1,4 +1,3 @@
-import { type HTTPHeaders } from '@trpc/client';
 import { TRPCError, type inferRouterContext, type inferRouterError } from '@trpc/server';
 import { type NodeHTTPResponse } from '@trpc/server/adapters/node-http';
 import type { CreateDocumentOptions } from 'zod-openapi';
@@ -39,6 +38,13 @@ import {
 import { TRPC_ERROR_CODE_HTTP_STATUS, getErrorFromUnknown } from './errors';
 import { getBody, getQuery } from './input';
 import { createProcedureCache, type ProcedureCacheEntry } from './procedures';
+
+/**
+ * Response headers as a plain record. Declared here rather than imported from
+ * `@trpc/client`, which is not a dependency of this package, and limited to
+ * what the adapters send: a record, or a `Headers` instance alongside it.
+ */
+type HTTPHeaders = Record<string, string | string[] | undefined>;
 
 export interface OpenApiResponseMeta {
   status?: number;
@@ -220,9 +226,7 @@ export const createOpenApiNodeHttpHandler = <
           res.setHeader(key, value);
         });
       } else {
-        // In this branch `headers` is tRPC's plain header record.
-        const headerRecord = headers as Record<string, string | string[] | undefined>;
-        for (const [key, value] of Object.entries(headerRecord)) {
+        for (const [key, value] of Object.entries(headers)) {
           if (typeof value !== 'undefined') {
             res.setHeader(key, value);
           }

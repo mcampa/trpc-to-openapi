@@ -43,7 +43,7 @@
     "lint-fix": "eslint . --ext .ts --fix",
     "format": "prettier --write ./src ./test ./examples",
     "format:check": "prettier --check ./src ./test",
-    "check:package": "publint --strict && attw --pack .",
+    "check:package": "publint --strict && attw --pack . && node check-type-imports.js",
     "build": "pnpm test && rimraf dist && pnpm run build:cjs && pnpm run build:esm",
     "build:cjs": "tsc -p tsconfig.build.cjs.json",
     "build:esm": "tsc -p tsconfig.build.esm.json",
