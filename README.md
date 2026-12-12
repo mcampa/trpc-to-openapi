@@ -237,6 +237,26 @@ app.use(
 
 The generated OpenAPI document still describes the default error body.
 
+### Success response body
+
+By default, a successful response's body is what the procedure returned, after its output parser. To send something else over REST while your tRPC clients keep receiving the procedure's own output, pass `transformOutput` to the adapter. It receives the `data`, the procedure's `outputParser` (the schema passed to `.output()`), the `procedure` itself, its `path` and `type`, the `input` and the `ctx`, and returns the body to send. It can be async.
+
+`input` is the request's input as the procedure was called with it, before validation: query and path values are converted to the schema's types (`?scale=3` is `3`, not `'3'`), but the schema's defaults and transforms have not run.
+
+```typescript
+app.use(
+  '/api',
+  createOpenApiExpressMiddleware({
+    router: appRouter,
+    // tRPC clients get `Decimal`s through their transformer; REST gets
+    // `"25.00"`, written from each procedure's output schema.
+    transformOutput: ({ data, outputParser }) => writeAmounts(outputParser, data),
+  }),
+);
+```
+
+`responseMeta` receives the body `transformOutput` returned. If it throws, the request is answered with an error, as when a procedure throws, and `responseMeta` receives no data. The generated OpenAPI document still describes the procedure's output schema, so declare the difference there yourself, for example with zod-openapi's `override` option.
+
 ## Authorization
 
 To create protected endpoints, add `protect: true` to the `meta.openapi` object of each tRPC procedure. By default, you can then authenticate each request with the `createContext` function using the `Authorization` header with the `Bearer` scheme. If you wish to authenticate requests using a different/additional methods (such as custom headers, or cookies) this can be overwritten by specifying `securitySchemes` object.
@@ -462,6 +482,7 @@ Please see [full typings here](src/adapters/node-http/core.ts).
 | `responseMeta`    | `Function` | Returns any modifications to statusCode & headers.                   | `false`  |
 | `onError`         | `Function` | Called if error occurs inside handler.                               | `false`  |
 | `formatErrorBody` | `Function` | Returns the JSON body to send for an error, in place of the default. | `false`  |
+| `transformOutput` | `Function` | Returns the JSON body to send for a success, in place of the output. | `false`  |
 | `maxBodySize`     | `number`   | Maximum request body size in bytes (default: 100kb).                 | `false`  |
 
 ---

@@ -113,6 +113,30 @@ describe('hono adapter', () => {
     );
   });
 
+  test('with transformOutput', async () => {
+    const appRouter = t.router({
+      ping: t.procedure
+        .meta({ openapi: { method: 'GET', path: '/ping' } })
+        .input(z.void())
+        .output(z.object({ total: z.number() }))
+        .query(() => ({ total: 12.5 })),
+    });
+
+    const app = new Hono();
+    app.use(
+      '/*',
+      createOpenApiHonoHandler({
+        router: appRouter,
+        endpoint: '/',
+        transformOutput: ({ data, path }) => ({ path, data }),
+      }),
+    );
+    const res = await app.request('/ping', { method: 'GET' });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ path: 'ping', data: { total: 12.5 } });
+  });
+
   test('with formatErrorBody', async () => {
     const appRouter = t.router({});
 

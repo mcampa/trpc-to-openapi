@@ -36,6 +36,7 @@ const createFetchHandlerCaller = <TRouter extends OpenApiRouter>(
     req: handlerOpts.req,
     maxBodySize: handlerOpts.maxBodySize,
     formatErrorBody: handlerOpts.formatErrorBody,
+    transformOutput: handlerOpts.transformOutput,
     options: handlerOpts.options,
   } as CreateOpenApiFetchHandlerOptions<TRouter>);
   return openApiHttpHandler;
