@@ -39,6 +39,7 @@ const startHttpServerWithRouter = <TRouter extends OpenApiRouter>(
     onError: handlerOpts.onError ?? onErrorMock,
     maxBodySize: handlerOpts.maxBodySize,
     formatErrorBody: handlerOpts.formatErrorBody,
+    transformOutput: handlerOpts.transformOutput,
     options: handlerOpts.options,
   } as any);
 
@@ -1240,6 +1241,111 @@ describe('standalone adapter', () => {
       expect(await res.json()).toEqual({ name: 'Lily' });
       expect(formatErrorBodyMock).not.toHaveBeenCalled();
     }
+  });
+
+  test('with transformOutput, sends the body it returns', async () => {
+    const transformOutputMock = jest.fn(({ data }: { data: unknown }) => {
+      const { price, quantity } = data as { price: number; quantity: number };
+      return { price: price.toFixed(2), quantity };
+    });
+    const output = z.object({ price: z.number(), quantity: z.number() });
+
+    const appRouter = t.router({
+      product: t.procedure
+        .meta({ openapi: { method: 'GET', path: '/products/{id}' } })
+        .input(z.object({ id: z.string() }))
+        .output(output)
+        .query(() => ({ price: 12.5, quantity: 2 })),
+    });
+
+    const { url } = startHttpServerWithRouter({
+      router: appRouter,
+      createContext: () => ({ user: 'ana' }),
+      transformOutput: transformOutputMock,
+    });
+
+    const res = await fetch(`${url}/products/p-1`, { method: 'GET' });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toStrictEqual({ price: '12.50', quantity: 2 });
+    expect(transformOutputMock).toHaveBeenCalledTimes(1);
+    expect(transformOutputMock).toHaveBeenCalledWith({
+      data: { price: 12.5, quantity: 2 },
+      outputParser: output,
+      type: 'query',
+      path: 'product',
+      procedure: appRouter._def.procedures.product,
+      input: { id: 'p-1' },
+      ctx: { user: 'ana' },
+    });
+    // `responseMeta` sees the body as it is sent.
+    expect(responseMetaMock).toHaveBeenCalledWith(
+      expect.objectContaining({ data: [{ price: '12.50', quantity: 2 }] }),
+    );
+
+    // The tRPC handler is not affected.
+    const trpcRes = await fetch(`${url}/trpc/product?input=${encodeURIComponent('{"id":"p-1"}')}`);
+    expect(await trpcRes.json()).toMatchObject({
+      result: { data: { price: 12.5, quantity: 2 } },
+    });
+  });
+
+  test('transformOutput can be async, and is not called for an error', async () => {
+    const transformOutputMock = jest.fn(({ data }: { data: unknown }) =>
+      Promise.resolve({ wrapped: data }),
+    );
+
+    const appRouter = t.router({
+      ping: t.procedure
+        .meta({ openapi: { method: 'GET', path: '/ping' } })
+        .input(z.void())
+        .output(z.literal('pong'))
+        .query(() => 'pong' as const),
+      forbidden: t.procedure
+        .meta({ openapi: { method: 'GET', path: '/forbidden' } })
+        .input(z.void())
+        .output(z.void())
+        .query(() => {
+          throw new TRPCError({ code: 'FORBIDDEN', message: 'No' });
+        }),
+    });
+
+    const { url } = startHttpServerWithRouter({
+      router: appRouter,
+      transformOutput: transformOutputMock,
+    });
+
+    const res = await fetch(`${url}/ping`, { method: 'GET' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toStrictEqual({ wrapped: 'pong' });
+
+    transformOutputMock.mockClear();
+    const errorRes = await fetch(`${url}/forbidden`, { method: 'GET' });
+    expect(errorRes.status).toBe(403);
+    expect(transformOutputMock).not.toHaveBeenCalled();
+  });
+
+  test('a transformOutput that throws answers with an error', async () => {
+    const appRouter = t.router({
+      ping: t.procedure
+        .meta({ openapi: { method: 'GET', path: '/ping' } })
+        .input(z.void())
+        .output(z.literal('pong'))
+        .query(() => 'pong' as const),
+    });
+
+    const { url } = startHttpServerWithRouter({
+      router: appRouter,
+      transformOutput: () => {
+        throw new Error('transformOutput failed');
+      },
+    });
+
+    const res = await fetch(`${url}/ping`, { method: 'GET' });
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual(expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR' }));
+    expect(onErrorMock).toHaveBeenCalledTimes(1);
   });
 
   test('formatErrorBody gets the error shape typed from the router', () => {

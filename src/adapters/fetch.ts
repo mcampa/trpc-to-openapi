@@ -8,6 +8,7 @@ import { isJsonMediaType } from '../utils/method';
 import { stripPathPrefix } from '../utils/path';
 import {
   type OpenApiErrorBodyFormatter,
+  type OpenApiOutputTransformer,
   type OpenApiResponseMetaFn,
   createOpenApiNodeHttpHandler,
 } from './node-http';
@@ -35,6 +36,12 @@ export type CreateOpenApiFetchHandlerOptions<TRouter extends OpenApiRouter> = Om
    * The generated OpenAPI document still describes that default body.
    */
   formatErrorBody?: OpenApiErrorBodyFormatter<TRouter>;
+  /**
+   * Rewrites the body of every successful response before it is serialized.
+   * Without it, the body is what the procedure returned. The generated
+   * OpenAPI document still describes the procedure's output schema.
+   */
+  transformOutput?: OpenApiOutputTransformer<TRouter>;
   /**
    * Options forwarded to the non-production document validation, such as
    * `override` for custom scalar schemas.
@@ -267,7 +274,15 @@ export const createOpenApiFetchHandler = async <TRouter extends OpenApiRouter>(
     );
   }
 
-  const { router, createContext, responseMeta, onError, formatErrorBody, options } = opts;
+  const {
+    router,
+    createContext,
+    responseMeta,
+    onError,
+    formatErrorBody,
+    transformOutput,
+    options,
+  } = opts;
 
   const openApiHttpHandler = createOpenApiNodeHttpHandler<TRouter, Request, ServerResponse>({
     router,
@@ -275,6 +290,7 @@ export const createOpenApiFetchHandler = async <TRouter extends OpenApiRouter>(
     options,
     onError,
     formatErrorBody,
+    transformOutput,
     // The core handler calls `createContext` with `{ req, res, info }`, while
     // the fetch contract provides the response headers as well.
     createContext: createContext

@@ -8,12 +8,13 @@ import {
   type MaybePromise,
   type ProcedureType,
 } from '@trpc/server/unstable-core-do-not-import';
-import type { ZodError } from 'zod/v4';
+import type { ZodError, ZodType } from 'zod/v4';
 import { OpenApiHTTPRequest } from '../../types';
 import { generateOpenApiDocument } from '../../generator';
 import {
   OpenApiErrorResponse,
   OpenApiMethod,
+  OpenApiProcedure,
   OpenApiResponse,
   OpenApiRouter,
   OpenApiSuccessResponse,
@@ -91,6 +92,28 @@ export type OpenApiErrorBodyFormatter<TRouter extends OpenApiRouter> = (opts: {
   error: TRPCError;
 }) => unknown;
 
+/**
+ * Rewrites a successful response's body before it is serialized, for an API
+ * whose REST responses must differ from what its tRPC clients receive: a
+ * `Decimal` sent as a fixed-scale string, say, or a field renamed.
+ *
+ * `data` is what the procedure returned, after its output parser.
+ * `outputParser` is that parser, the schema passed to `.output()`, to drive
+ * the rewrite with; `procedure` is the procedure itself, for its `meta`. The
+ * return value, or what it
+ * resolves to, is sent as the body instead, and is what `responseMeta`
+ * receives. Throwing answers the request with an error, as a procedure does.
+ */
+export type OpenApiOutputTransformer<TRouter extends OpenApiRouter> = (opts: {
+  data: unknown;
+  outputParser: ZodType | undefined;
+  type: 'query' | 'mutation';
+  path: string;
+  procedure: OpenApiProcedure;
+  input: unknown;
+  ctx: inferRouterContext<TRouter> | undefined;
+}) => MaybePromise<unknown>;
+
 export interface CreateOpenApiNodeHttpHandlerOptions<
   TRouter extends OpenApiRouter,
   TRequest extends OpenApiHTTPRequest,
@@ -106,6 +129,12 @@ export interface CreateOpenApiNodeHttpHandlerOptions<
    * The generated OpenAPI document still describes that default body.
    */
   formatErrorBody?: OpenApiErrorBodyFormatter<TRouter>;
+  /**
+   * Rewrites the body of every successful response before it is serialized.
+   * Without it, the body is what the procedure returned. The generated
+   * OpenAPI document still describes the procedure's output schema.
+   */
+  transformOutput?: OpenApiOutputTransformer<TRouter>;
   maxBodySize?: number;
   /**
    * Options forwarded to the non-production document validation, such as
@@ -201,7 +230,8 @@ export const createOpenApiNodeHttpHandler = <
     });
   }
 
-  const { createContext, responseMeta, onError, formatErrorBody, maxBodySize } = opts;
+  const { createContext, responseMeta, onError, formatErrorBody, transformOutput, maxBodySize } =
+    opts;
   // The cache is memoized on the original router so creating a handler per
   // request (as the fetch adapter does) does not rebuild it.
   const getProcedure = createProcedureCache(opts.router);
@@ -282,7 +312,7 @@ export const createOpenApiNodeHttpHandler = <
         });
       }
 
-      const { inputParser } = getInputOutputParsers(procedure.procedure);
+      const { inputParser, outputParser } = getInputOutputParsers(procedure.procedure);
       if (!inputParser) {
         throw new TRPCError({
           message: 'Input parser expects a Zod validator',
@@ -364,6 +394,17 @@ export const createOpenApiNodeHttpHandler = <
       const procedureFn = getCallerProcedure(caller, procedure.path);
 
       data = await procedureFn(procedureInput);
+      if (transformOutput) {
+        data = await transformOutput({
+          data,
+          outputParser,
+          type: procedure.type,
+          path: procedure.path,
+          procedure: procedure.procedure,
+          input,
+          ctx,
+        });
+      }
 
       const meta = responseMeta?.({
         type: procedure.type,

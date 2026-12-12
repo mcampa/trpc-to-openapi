@@ -28,6 +28,7 @@ export const createHttpServerWithRouter = <TRouter extends OpenApiRouter>(
     responseMeta: handlerOpts.responseMeta,
     onError: handlerOpts.onError,
     formatErrorBody: handlerOpts.formatErrorBody,
+    transformOutput: handlerOpts.transformOutput,
     maxBodySize: handlerOpts.maxBodySize,
     options: handlerOpts.options,
   } as any);
