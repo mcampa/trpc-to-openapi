@@ -60,7 +60,7 @@
     "openapi3-ts": "4.6.2"
   },
   "devDependencies": {
-    "@arethetypeswrong/cli": "0.18.5",
+    "@arethetypeswrong/cli": "0.18.6",
     "@trpc/client": "^11.1.0",
     "@types/aws-lambda": "^8.10.115",
     "@types/co-body": "^6.1.0",

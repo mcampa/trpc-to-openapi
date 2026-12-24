@@ -7,10 +7,10 @@
   },
   "dependencies": {
     "@fastify/cors": "11.4.3",
-    "@fastify/swagger": "9.9.6",
+    "@fastify/swagger": "9.10.0",
     "@fastify/swagger-ui": "6.1.5",
-    "@trpc/server": "11.36.5",
-    "fastify": "5.12.9",
+    "@trpc/server": "11.36.17",
+    "fastify": "5.12.10",
     "jsonwebtoken": "^9.0.0",
     "uuid": "^11.0.3",
     "trpc-to-openapi": "workspace:*",
